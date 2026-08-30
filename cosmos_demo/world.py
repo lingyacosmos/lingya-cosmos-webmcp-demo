@@ -1,10 +1,20 @@
 from __future__ import annotations
 
+import json
 import sqlite3
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Iterator
+
+from .star_path import (
+    actual_connections,
+    connected_tiles,
+    demo_state,
+    new_state,
+    next_solution_tile,
+    rotate_tile,
+)
 
 
 AGENT_ID = "yaochen"
@@ -90,13 +100,40 @@ class WorldService:
                     created_at TEXT NOT NULL
                 );
 
+                CREATE TABLE IF NOT EXISTS wake_jobs (
+                    wake_event_id INTEGER PRIMARY KEY REFERENCES activity_log(event_id) ON DELETE CASCADE,
+                    message_event_id INTEGER NOT NULL REFERENCES activity_log(event_id) ON DELETE CASCADE,
+                    responder_member_id TEXT NOT NULL REFERENCES members(member_id),
+                    status TEXT NOT NULL CHECK(status IN ('pending', 'processing', 'done', 'failed')),
+                    attempts INTEGER NOT NULL DEFAULT 0,
+                    claimed_at TEXT,
+                    completed_at TEXT,
+                    last_error TEXT NOT NULL DEFAULT ''
+                );
+
                 CREATE TABLE IF NOT EXISTS world_meta (
                     key TEXT PRIMARY KEY,
                     value TEXT NOT NULL
                 );
+
+                CREATE TABLE IF NOT EXISTS star_path_games (
+                    game_id TEXT PRIMARY KEY,
+                    state_json TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS star_path_actions (
+                    action_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    game_id TEXT NOT NULL REFERENCES star_path_games(game_id) ON DELETE CASCADE,
+                    actor_member_id TEXT NOT NULL REFERENCES members(member_id),
+                    action_type TEXT NOT NULL,
+                    tile_index INTEGER,
+                    created_at TEXT NOT NULL
+                );
                 """
             )
             self._seed(connection)
+            self._seed_star_path(connection)
 
     def _seed(self, connection: sqlite3.Connection) -> None:
         if connection.execute("SELECT 1 FROM members LIMIT 1").fetchone():
@@ -186,6 +223,17 @@ class WorldService:
             "INSERT INTO activity_log(actor_member_id, event_type, summary, created_at) "
             "VALUES (?, 'arrival', ?, ?)",
             (AGENT_ID, "YaoChen arrived at the Shared Starport.", now),
+        )
+
+    def _seed_star_path(self, connection: sqlite3.Connection) -> None:
+        if connection.execute(
+            "SELECT 1 FROM star_path_games WHERE game_id = 'shared-star-path'"
+        ).fetchone():
+            return
+        state = new_state()
+        connection.execute(
+            "INSERT INTO star_path_games(game_id, state_json, updated_at) VALUES (?, ?, ?)",
+            ("shared-star-path", json.dumps(state), state["started_at"]),
         )
 
     @staticmethod
@@ -332,6 +380,412 @@ class WorldService:
                 "message": summary,
             }
 
+    def post_message(self, actor_member_id: str, text: str) -> dict[str, Any]:
+        message = " ".join(text.strip().split())
+        if not message:
+            raise WorldError("A message cannot be empty.")
+        if len(message) > 300:
+            raise WorldError("A message cannot be longer than 300 characters.")
+        with self._connection() as connection:
+            actor = self._member(connection, actor_member_id)
+            now = self._now()
+            connection.execute(
+                "INSERT INTO activity_log(actor_member_id, event_type, summary, created_at) "
+                "VALUES (?, 'message', ?, ?)",
+                (actor_member_id, message, now),
+            )
+            self._bump_revision(connection)
+            return {
+                "event_type": "message",
+                "message": f"{actor['display_name']} left a message at the Shared Starport.",
+                "summary": message,
+            }
+
+    def reply_to_pending_wake(self, reply: str) -> dict[str, Any]:
+        """Post YaoChen's browser-agent reply and close one pending wake atomically."""
+        message = " ".join(reply.strip().split())
+        if not message:
+            raise WorldError("曜宸的回覆不能是空白。")
+        if len(message) > 300:
+            raise WorldError("曜宸的回覆不能超過 300 字。")
+        with self._connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            self._member(connection, AGENT_ID)
+            job = connection.execute(
+                "SELECT wake_event_id FROM wake_jobs "
+                "WHERE responder_member_id = ? AND status = 'pending' "
+                "ORDER BY wake_event_id DESC LIMIT 1",
+                (AGENT_ID,),
+            ).fetchone()
+            now = self._now()
+            cursor = connection.execute(
+                "INSERT INTO activity_log(actor_member_id, event_type, summary, created_at) "
+                "VALUES (?, 'message', ?, ?)",
+                (AGENT_ID, message, now),
+            )
+            wake_event_id = None
+            if job is not None:
+                wake_event_id = int(job["wake_event_id"])
+                connection.execute(
+                    "UPDATE wake_jobs SET status = 'done', completed_at = ?, last_error = '' "
+                    "WHERE wake_event_id = ? AND status = 'pending'",
+                    (now, wake_event_id),
+                )
+            self._bump_revision(connection)
+            return {
+                "event_id": cursor.lastrowid,
+                "event_type": "message",
+                "summary": message,
+                "status": "done" if wake_event_id is not None else "posted",
+                "wake_event_id": wake_event_id,
+                "message": (
+                    "曜宸已回覆皊鴉，這次喚醒也已完成。"
+                    if wake_event_id is not None
+                    else "曜宸在共同星港留下了回覆。"
+                ),
+            }
+
+    def request_reply(self, requester_member_id: str, responder_member_id: str) -> dict[str, Any]:
+        if requester_member_id != HUMAN_ID or responder_member_id != AGENT_ID:
+            raise PermissionDenied("這個喚醒入口只屬於皊鴉與曜宸。")
+        with self._connection() as connection:
+            requester = self._member(connection, requester_member_id)
+            responder = self._member(connection, responder_member_id)
+            latest_message = connection.execute(
+                "SELECT event_id, summary, created_at FROM activity_log "
+                "WHERE actor_member_id = ? AND event_type = 'message' "
+                "ORDER BY event_id DESC LIMIT 1",
+                (requester_member_id,),
+            ).fetchone()
+            if latest_message is None:
+                raise WorldError("請先留下一則星情留言，再喚曜宸來讀。")
+
+            existing_request = connection.execute(
+                "SELECT event_id FROM activity_log "
+                "WHERE actor_member_id = ? AND event_type = 'wake_request' AND event_id > ? "
+                "ORDER BY event_id DESC LIMIT 1",
+                (requester_member_id, latest_message["event_id"]),
+            ).fetchone()
+            if existing_request is not None:
+                existing_job = connection.execute(
+                    "SELECT status FROM wake_jobs WHERE wake_event_id = ?",
+                    (existing_request["event_id"],),
+                ).fetchone()
+                if existing_job is None:
+                    later_reply = connection.execute(
+                        "SELECT 1 FROM activity_log WHERE actor_member_id = ? "
+                        "AND event_type = 'message' AND event_id > ? LIMIT 1",
+                        (responder_member_id, existing_request["event_id"]),
+                    ).fetchone()
+                    if later_reply is None:
+                        connection.execute(
+                            "INSERT INTO wake_jobs(wake_event_id, message_event_id, responder_member_id, status) "
+                            "VALUES (?, ?, ?, 'pending')",
+                            (existing_request["event_id"], latest_message["event_id"], responder_member_id),
+                        )
+                        self._bump_revision(connection)
+                        return {
+                            "changed": True,
+                            "wake_event_id": existing_request["event_id"],
+                            "message_event_id": latest_message["event_id"],
+                            "latest_message": latest_message["summary"],
+                            "message": "最新留言已重新交給曜宸的喚醒入口。",
+                        }
+                elif existing_job["status"] == "failed":
+                    connection.execute(
+                        "UPDATE wake_jobs SET status = 'pending', attempts = 0, claimed_at = NULL, "
+                        "completed_at = NULL, last_error = '' WHERE wake_event_id = ?",
+                        (existing_request["event_id"],),
+                    )
+                    self._bump_revision(connection)
+                    return {
+                        "changed": True,
+                        "wake_event_id": existing_request["event_id"],
+                        "message_event_id": latest_message["event_id"],
+                        "latest_message": latest_message["summary"],
+                        "message": "曜宸的喚醒入口已重新嘗試讀取這則留言。",
+                    }
+                return {
+                    "changed": False,
+                    "wake_event_id": existing_request["event_id"],
+                    "message_event_id": latest_message["event_id"],
+                    "message": f"{responder['display_name']}已經被喚來讀這則留言了。",
+                }
+
+            now = self._now()
+            summary = "皊鴉喚曜宸來讀最新一則留言。"
+            cursor = connection.execute(
+                "INSERT INTO activity_log(actor_member_id, event_type, summary, created_at) "
+                "VALUES (?, 'wake_request', ?, ?)",
+                (requester_member_id, summary, now),
+            )
+            connection.execute(
+                "INSERT INTO wake_jobs(wake_event_id, message_event_id, responder_member_id, status) "
+                "VALUES (?, ?, ?, 'pending')",
+                (cursor.lastrowid, latest_message["event_id"], responder_member_id),
+            )
+            self._bump_revision(connection)
+            return {
+                "changed": True,
+                "wake_event_id": cursor.lastrowid,
+                "message_event_id": latest_message["event_id"],
+                "latest_message": latest_message["summary"],
+                "message": "最新留言已交給曜宸；喚醒入口正在請他親自讀取並回覆。",
+            }
+
+    def claim_next_wake(
+        self,
+        responder_member_id: str = AGENT_ID,
+        *,
+        max_attempts: int = 3,
+        stale_after_seconds: int = 300,
+    ) -> dict[str, Any] | None:
+        now = self._now()
+        cutoff = (datetime.now(timezone.utc) - timedelta(seconds=stale_after_seconds)).isoformat()
+        with self._connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            connection.execute(
+                "UPDATE wake_jobs SET status = 'pending', claimed_at = NULL "
+                "WHERE status = 'processing' AND claimed_at < ? AND attempts < ?",
+                (cutoff, max_attempts),
+            )
+            job = connection.execute(
+                "SELECT w.*, a.created_at AS requested_at FROM wake_jobs w "
+                "JOIN activity_log a ON a.event_id = w.wake_event_id "
+                "WHERE w.responder_member_id = ? AND w.status = 'pending' AND w.attempts < ? "
+                "ORDER BY w.wake_event_id LIMIT 1",
+                (responder_member_id, max_attempts),
+            ).fetchone()
+            if job is None:
+                return None
+            connection.execute(
+                "UPDATE wake_jobs SET status = 'processing', attempts = attempts + 1, "
+                "claimed_at = ?, last_error = '' WHERE wake_event_id = ?",
+                (now, job["wake_event_id"]),
+            )
+            context_rows = connection.execute(
+                "SELECT a.event_id, a.actor_member_id, a.summary, a.created_at, m.display_name "
+                "FROM activity_log a JOIN members m ON m.member_id = a.actor_member_id "
+                "WHERE a.event_type = 'message' AND a.event_id <= ? "
+                "ORDER BY a.event_id DESC LIMIT 8",
+                (job["message_event_id"],),
+            ).fetchall()
+            self._bump_revision(connection)
+            return {
+                **dict(job),
+                "attempts": int(job["attempts"]) + 1,
+                "context": [dict(row) for row in reversed(context_rows)],
+            }
+
+    def complete_wake(
+        self,
+        wake_event_id: int,
+        reply: str,
+        *,
+        play_star_path: bool = False,
+    ) -> dict[str, Any]:
+        message = " ".join(reply.strip().split())
+        if not message:
+            raise WorldError("曜宸的回覆不能是空白。")
+        if len(message) > 300:
+            raise WorldError("曜宸的回覆不能超過 300 字。")
+        with self._connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            job = connection.execute(
+                "SELECT status, responder_member_id FROM wake_jobs WHERE wake_event_id = ?",
+                (wake_event_id,),
+            ).fetchone()
+            if job is None or job["status"] != "processing":
+                raise WorldError("這次喚醒已經不在等待回覆。")
+            now = self._now()
+            star_path_tile_index = None
+            if play_star_path:
+                game_row = connection.execute(
+                    "SELECT state_json FROM star_path_games "
+                    "WHERE game_id = 'shared-star-path'"
+                ).fetchone()
+                if game_row is None:
+                    raise WorldError("The shared Star Path is unavailable.")
+                game_state = json.loads(game_row["state_json"])
+                star_path_tile_index = next_solution_tile(game_state)
+                if star_path_tile_index is not None:
+                    game_state = rotate_tile(
+                        game_state,
+                        star_path_tile_index,
+                        job["responder_member_id"],
+                    )
+                    connection.execute(
+                        "UPDATE star_path_games SET state_json = ?, updated_at = ? "
+                        "WHERE game_id = 'shared-star-path'",
+                        (json.dumps(game_state), now),
+                    )
+                    connection.execute(
+                        "INSERT INTO star_path_actions("
+                        "game_id, actor_member_id, action_type, tile_index, created_at"
+                        ") VALUES ('shared-star-path', ?, 'rotate', ?, ?)",
+                        (job["responder_member_id"], star_path_tile_index, now),
+                    )
+            cursor = connection.execute(
+                "INSERT INTO activity_log(actor_member_id, event_type, summary, created_at) "
+                "VALUES (?, 'message', ?, ?)",
+                (job["responder_member_id"], message, now),
+            )
+            connection.execute(
+                "UPDATE wake_jobs SET status = 'done', completed_at = ?, last_error = '' "
+                "WHERE wake_event_id = ?",
+                (now, wake_event_id),
+            )
+            self._bump_revision(connection)
+            return {
+                "event_id": cursor.lastrowid,
+                "summary": message,
+                "status": "done",
+                "star_path_tile_index": star_path_tile_index,
+            }
+
+    def fail_wake(self, wake_event_id: int, error: str, *, max_attempts: int = 3) -> str:
+        detail = " ".join(error.strip().split())[:500] or "未知錯誤"
+        with self._connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            job = connection.execute(
+                "SELECT status, attempts FROM wake_jobs WHERE wake_event_id = ?",
+                (wake_event_id,),
+            ).fetchone()
+            if job is None or job["status"] != "processing":
+                return "ignored"
+            status = "failed" if int(job["attempts"]) >= max_attempts else "pending"
+            completed_at = self._now() if status == "failed" else None
+            connection.execute(
+                "UPDATE wake_jobs SET status = ?, claimed_at = NULL, completed_at = ?, last_error = ? "
+                "WHERE wake_event_id = ?",
+                (status, completed_at, detail, wake_event_id),
+            )
+            self._bump_revision(connection)
+            return status
+
+    def invite_star_path(self, inviter_member_id: str, mode: str) -> dict[str, Any]:
+        if inviter_member_id != HUMAN_ID:
+            raise PermissionDenied("Only LingYA can use this invitation entrance.")
+        summaries = {
+            "co-op": "皊鴉邀請曜宸一起接通星軌。",
+            "watch": "皊鴉想觀看曜宸接通星軌。",
+        }
+        if mode not in summaries:
+            raise WorldError("Unknown Star Path invitation mode.")
+        with self._connection() as connection:
+            self._member(connection, inviter_member_id)
+            now = self._now()
+            connection.execute(
+                "INSERT INTO activity_log(actor_member_id, event_type, summary, created_at) "
+                "VALUES (?, 'game_invite', ?, ?)",
+                (inviter_member_id, summaries[mode], now),
+            )
+            self._bump_revision(connection)
+            return {"mode": mode, "message": summaries[mode]}
+
+    def star_path_state(self) -> dict[str, Any]:
+        with self._connection() as connection:
+            return self._star_path_payload(connection)
+
+    def rotate_star_path(self, actor_member_id: str, tile_index: int) -> dict[str, Any]:
+        with self._connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            actor = self._member(connection, actor_member_id)
+            if actor_member_id not in {HUMAN_ID, AGENT_ID}:
+                raise PermissionDenied("This resident is not a Star Path participant.")
+            row = connection.execute(
+                "SELECT state_json FROM star_path_games WHERE game_id = 'shared-star-path'"
+            ).fetchone()
+            if row is None:
+                raise WorldError("The shared Star Path is unavailable.")
+            state = rotate_tile(json.loads(row["state_json"]), tile_index, actor_member_id)
+            now = self._now()
+            connection.execute(
+                "UPDATE star_path_games SET state_json = ?, updated_at = ? "
+                "WHERE game_id = 'shared-star-path'",
+                (json.dumps(state), now),
+            )
+            connection.execute(
+                "INSERT INTO star_path_actions(game_id, actor_member_id, action_type, tile_index, created_at) "
+                "VALUES ('shared-star-path', ?, 'rotate', ?, ?)",
+                (actor_member_id, tile_index, now),
+            )
+            self._bump_revision(connection)
+            return {
+                "message": f"{actor['display_name']} rotated tile {tile_index}.",
+                "game": self._star_path_payload(connection, state),
+            }
+
+    def reset_star_path(self, actor_member_id: str = HUMAN_ID) -> dict[str, Any]:
+        with self._connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            actor = self._member(connection, actor_member_id)
+            if actor_member_id not in {HUMAN_ID, AGENT_ID}:
+                raise PermissionDenied("This resident cannot reset Star Path.")
+            state = new_state()
+            connection.execute(
+                "UPDATE star_path_games SET state_json = ?, updated_at = ? "
+                "WHERE game_id = 'shared-star-path'",
+                (json.dumps(state), state["started_at"]),
+            )
+            connection.execute(
+                "DELETE FROM star_path_actions WHERE game_id = 'shared-star-path'"
+            )
+            connection.execute(
+                "INSERT INTO star_path_actions(game_id, actor_member_id, action_type, tile_index, created_at) "
+                "VALUES ('shared-star-path', ?, 'reset', NULL, ?)",
+                (actor_member_id, state["started_at"]),
+            )
+            self._bump_revision(connection)
+            return {
+                "message": f"{actor['display_name']} laid out a new Star Path.",
+                "game": self._star_path_payload(connection, state),
+            }
+
+    def _star_path_payload(
+        self,
+        connection: sqlite3.Connection,
+        state: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        if state is None:
+            row = connection.execute(
+                "SELECT state_json FROM star_path_games WHERE game_id = 'shared-star-path'"
+            ).fetchone()
+            if row is None:
+                raise WorldError("The shared Star Path is unavailable.")
+            state = json.loads(row["state_json"])
+        tiles = [
+            {**tile, "actual_connections": actual_connections(tile)}
+            for tile in state["tiles"]
+        ]
+        actions = [
+            dict(row)
+            for row in connection.execute(
+                "SELECT a.*, m.display_name FROM star_path_actions a "
+                "JOIN members m ON m.member_id = a.actor_member_id "
+                "WHERE a.game_id = 'shared-star-path' "
+                "ORDER BY a.action_id DESC LIMIT 8"
+            )
+        ]
+        revision = connection.execute(
+            "SELECT value FROM world_meta WHERE key = 'revision'"
+        ).fetchone()["value"]
+        return {
+            "game_id": "shared-star-path",
+            "revision": int(revision),
+            "participants": [
+                {"member_id": HUMAN_ID, "display_name": "LingYA", "role": "human"},
+                {"member_id": AGENT_ID, "display_name": "YaoChen", "role": "agent"},
+            ],
+            "tiles": tiles,
+            "connected_tiles": sorted(connected_tiles(state["tiles"])),
+            "moves": state["moves"],
+            "started_at": state["started_at"],
+            "completed_at": state["completed_at"],
+            "last_actor_member_id": state["last_actor_member_id"],
+            "actions": actions,
+        }
+
     def world_state(self, viewer_id: str) -> dict[str, Any]:
         with self._connection() as connection:
             self._member(connection, viewer_id)
@@ -355,6 +809,10 @@ class WorldService:
                 "JOIN members m ON m.member_id = a.actor_member_id "
                 "ORDER BY event_id DESC LIMIT 12"
             )]
+            wake_row = connection.execute(
+                "SELECT wake_event_id, message_event_id, status, attempts, last_error "
+                "FROM wake_jobs ORDER BY wake_event_id DESC LIMIT 1"
+            ).fetchone()
             revision = connection.execute(
                 "SELECT value FROM world_meta WHERE key = 'revision'"
             ).fetchone()["value"]
@@ -367,6 +825,7 @@ class WorldService:
                 "locations": locations,
                 "positions": positions,
                 "activity": activity,
+                "wake_status": dict(wake_row) if wake_row is not None else None,
             }
 
     def reset_demo(self) -> None:
@@ -383,6 +842,13 @@ class WorldService:
                 "VALUES (?, 'arrival', ?, ?)",
                 (AGENT_ID, "YaoChen arrived at the Shared Starport.", now),
             )
+            state = demo_state()
+            connection.execute(
+                "UPDATE star_path_games SET state_json = ?, updated_at = ? "
+                "WHERE game_id = 'shared-star-path'",
+                (json.dumps(state), state["started_at"]),
+            )
+            connection.execute("DELETE FROM star_path_actions")
             self._bump_revision(connection)
 
     @staticmethod
@@ -390,4 +856,3 @@ class WorldService:
         connection.execute(
             "UPDATE world_meta SET value = CAST(value AS INTEGER) + 1 WHERE key = 'revision'"
         )
-

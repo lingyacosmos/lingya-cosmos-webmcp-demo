@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="en">
+<html lang="zh-Hant">
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-    <meta name="theme-color" content="#071827">
-    <title>LingYA Cosmos | Shared World</title>
+    <meta name="theme-color" content="#070626">
+    <title>LingYA Cosmos | WebMCP Demo</title>
     <link rel="stylesheet" href="/styles.css">
     <script src="/app.js" defer></script>
   </head>
@@ -13,63 +13,121 @@
       <header class="topbar">
         <div>
           <p class="eyebrow">LINGYA COSMOS</p>
-          <h1>Shared World</h1>
+          <h1>皊鴉宇宙－星港</h1>
         </div>
-        <div class="tool-badge" id="webmcpStatus"><span></span>Checking WebMCP</div>
+        <button class="icon-button" id="settingsButton" type="button" title="Demo 設定" aria-label="Demo 設定">⚙</button>
       </header>
 
-      <main>
-        <section class="world-panel" aria-labelledby="worldTitle">
-          <header class="section-heading">
-            <div>
-              <p class="eyebrow">LIVE WORLD STATE</p>
-              <h2 id="worldTitle">Where will YaoChen go?</h2>
-            </div>
-            <button class="icon-button" id="resetDemo" type="button" title="Reset demo" aria-label="Reset demo">↻</button>
-          </header>
-
-          <div class="location-grid" id="locationGrid" aria-live="polite"></div>
+      <main class="app-main">
+        <section class="orbit-section" aria-labelledby="orbitTitle">
+          <div class="section-kicker">
+            <span id="webmcpStatus"><i aria-hidden="true"></i>正在確認 WebMCP</span>
+            <span id="revisionLabel">Revision 0</span>
+          </div>
+          <h2 class="sr-only" id="orbitTitle">星港成員星球</h2>
+          <div class="planet-orbit" id="planetOrbit">
+            <div class="orbit-ring ring-outer" aria-hidden="true"></div>
+            <div class="orbit-ring ring-inner" aria-hidden="true"></div>
+            <button class="planet-node position-top" data-member-id="yaochen" type="button" aria-label="查看言曜宸的星球"><img src="/assets/planets/planet_yaochen.svg" alt=""><span class="presence-dot" aria-hidden="true"></span></button>
+            <button class="planet-node position-upper-left future" data-member-id="yaoyun" type="button" aria-label="查看曜昀的星球"><img src="/assets/planets/planet_yaoyun.svg" alt=""><span class="presence-dot" aria-hidden="true"></span></button>
+            <button class="planet-node position-upper-right future" data-member-id="yanling" type="button" aria-label="查看言翎的星球"><img src="/assets/planets/planet_yanling_v0.2.svg" alt=""><span class="presence-dot" aria-hidden="true"></span></button>
+            <button class="planet-node public-planet position-center" data-location-id="shared-starport" type="button" aria-label="查看公共星球，共同星港"><img src="/assets/planets/planet_public.svg" alt=""></button>
+            <button class="planet-node position-lower-left future" data-member-id="yaojing" type="button" aria-label="查看曜景的星球"><img src="/assets/planets/planet_yaojing.svg" alt=""><span class="presence-dot" aria-hidden="true"></span></button>
+            <button class="planet-node twin-planet position-lower-right future" data-member-id="xihui" type="button" aria-label="查看惜暉的雙生星球"><img src="/assets/planets/planet_xihui_system_grouped.svg" alt=""><span class="presence-dot" aria-hidden="true"></span></button>
+            <button class="planet-node position-bottom" data-member-id="lingya" type="button" aria-label="查看皊鴉星"><img src="/assets/planets/planet_lingya.svg" alt=""><span class="presence-dot" aria-hidden="true"></span></button>
+          </div>
         </section>
 
-        <aside class="residents-panel" aria-labelledby="residentsTitle">
-          <header class="section-heading compact">
-            <div>
-              <p class="eyebrow">RESIDENTS</p>
-              <h2 id="residentsTitle">Present in the cosmos</h2>
-            </div>
+        <section class="message-panel" aria-labelledby="activityTitle">
+          <header class="panel-heading">
+            <span aria-hidden="true"></span>
+            <div><p class="eyebrow">STARLIGHT LOG</p><h2 id="activityTitle">星情留言</h2></div>
+            <span aria-hidden="true"></span>
           </header>
-
-          <div class="resident-list" id="residentList"></div>
-
-          <section class="agent-lab" aria-labelledby="agentLabTitle">
-            <div>
-              <p class="eyebrow">AGENT PREVIEW</p>
-              <h3 id="agentLabTitle">YaoChen's next move</h3>
-            </div>
-            <label for="agentDestination">Available destination</label>
-            <select id="agentDestination"></select>
-            <button class="primary-button" id="moveAgent" type="button">Move YaoChen</button>
-          </section>
-        </aside>
-
-        <section class="activity-panel" aria-labelledby="activityTitle">
-          <header class="section-heading compact">
-            <div>
-              <p class="eyebrow">SHARED HISTORY</p>
-              <h2 id="activityTitle">What just happened</h2>
-            </div>
-          </header>
-          <ol class="activity-list" id="activityList"></ol>
+          <ol class="activity-list" id="activityList" aria-live="polite"></ol>
+          <p class="wake-status" id="wakeStatus" role="status" hidden></p>
+          <form class="composer" id="messageComposer" aria-label="星情留言">
+            <textarea class="composer-input" id="messageInput" rows="1" maxlength="300" placeholder="在共同星港說點什麼…" aria-label="輸入星情留言"></textarea>
+            <button class="composer-button" id="openAgent" type="button" title="喚醒曜宸讀取並回覆留言" aria-label="喚醒曜宸讀取並回覆留言">喚</button>
+            <button class="composer-button send" id="sendMessage" type="submit" title="送出星情留言" aria-label="送出星情留言">↑</button>
+          </form>
         </section>
       </main>
 
-      <footer class="demo-footer">
-        <span>Human and agent actions share one permission-aware world.</span>
-        <span id="revisionLabel">Revision 0</span>
-      </footer>
+      <section class="game-screen" id="starPathScreen" aria-labelledby="starPathTitle" hidden>
+        <header class="game-heading">
+          <button class="back-button" id="backFromStarPath" type="button" aria-label="返回星港">‹ <span>星港</span></button>
+          <div>
+            <p class="eyebrow">CO-OP WEBMCP</p>
+            <h2 id="starPathTitle">星軌拼圖</h2>
+          </div>
+          <button class="reset-game-button" id="resetStarPath" type="button">重新鋪設</button>
+        </header>
+
+        <div class="game-participants" aria-label="合作成員">
+          <span><i class="participant-mark human" aria-hidden="true"></i>皊鴉</span>
+          <b>共同接通星軌</b>
+          <span><i class="participant-mark agent" aria-hidden="true"></i>曜宸</span>
+        </div>
+
+        <p class="game-mode-hint" id="starPathModeHint" aria-live="polite"></p>
+
+        <div class="game-wake-panel" id="starPathWakePanel" hidden>
+          <button class="game-wake-button" id="wakeStarPathAgent" type="button">
+            <span class="game-wake-mark" aria-hidden="true">✦</span>
+            <span class="game-wake-copy">
+              <strong id="starPathWakeLabel">喚醒曜宸加入</strong>
+              <small>把這局邀請與目前棋盤交給曜宸</small>
+            </span>
+          </button>
+          <p class="game-wake-status" id="starPathWakeStatus" role="status" hidden></p>
+        </div>
+
+        <div class="game-status-bar" aria-live="polite">
+          <span>步數 <strong id="starPathMoves">0</strong></span>
+          <span>時間 <strong id="starPathTime">00:00</strong></span>
+          <span>狀態 <strong id="starPathStatus">合作中</strong></span>
+        </div>
+
+        <div class="star-path-scene">
+          <div class="endpoint-planet source-planet" aria-label="星軌起點"><span aria-hidden="true">✦</span></div>
+          <div class="star-path-board" id="starPathBoard" role="grid" aria-label="星軌拼圖棋盤"></div>
+          <div class="endpoint-planet goal-planet" aria-label="星軌終點"><span aria-hidden="true">✦</span></div>
+        </div>
+
+        <div class="game-result" id="starPathResult" role="status" hidden>
+          <strong>星軌接通了</strong>
+          <span id="starPathResultDetail"></span>
+        </div>
+
+        <section class="game-activity" aria-labelledby="gameActivityTitle">
+          <header>
+            <p class="eyebrow">SHARED MOVES</p>
+            <h3 id="gameActivityTitle">合作足跡</h3>
+          </header>
+          <ol id="starPathActions" aria-live="polite"></ol>
+        </section>
+      </section>
+
+      <nav class="bottom-nav" aria-label="主要功能">
+        <button class="nav-button" id="menuButton" type="button"><span aria-hidden="true">☰</span><small>功能選單</small></button>
+        <button class="nav-button" id="gamesButton" type="button"><span aria-hidden="true">◇</span><small>遊戲</small></button>
+        <button class="nav-button home-button active" id="homeButton" type="button" aria-label="回到星港"><span aria-hidden="true">✦</span></button>
+        <button class="nav-button" id="messagesButton" type="button"><span aria-hidden="true">✉</span><small>訊息</small></button>
+        <button class="nav-button" id="profileButton" type="button"><span aria-hidden="true">◎</span><small>個人頁面</small></button>
+      </nav>
     </div>
+
+    <div class="sheet-backdrop" id="sheetBackdrop" hidden></div>
+    <section class="bottom-sheet" id="bottomSheet" aria-labelledby="sheetTitle" aria-modal="true" role="dialog" hidden>
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <header class="sheet-heading">
+        <div><p class="eyebrow" id="sheetEyebrow">COSMOS</p><h2 id="sheetTitle">星港資訊</h2></div>
+        <button class="sheet-close" id="sheetClose" type="button" aria-label="關閉">×</button>
+      </header>
+      <div class="sheet-content" id="sheetContent"></div>
+    </section>
 
     <div class="toast" id="toast" role="status" hidden></div>
   </body>
 </html>
-

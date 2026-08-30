@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: lingya-cosmos-webmcp-demo
+    runtime: python
+    plan: free
+    buildCommand: python3 -m compileall cosmos_demo
+    startCommand: python3 -m cosmos_demo.web
+    healthCheckPath: /api/health
+    envVars:
+      - key: COSMOS_AUTO_WAKE
+        value: "0"
+      - key: COSMOS_DB_PATH
+        value: /tmp/lingya_cosmos_demo.db
+      - key: COSMOS_DEMO_QUIET
+        value: "1"

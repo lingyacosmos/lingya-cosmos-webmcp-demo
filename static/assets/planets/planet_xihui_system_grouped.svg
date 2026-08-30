@@ -1,0 +1,91 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" fill="none">
+  <defs>
+    <radialGradient id="sys_halo" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(512 512) rotate(90) scale(420)">
+      <stop offset="0" stop-color="#303654" stop-opacity="0.75"/>
+      <stop offset="0.7" stop-color="#151927" stop-opacity="0.35"/>
+      <stop offset="1" stop-color="#0A0C14" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="sys_glowBlur" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="18"/>
+    </filter>
+  </defs>
+
+  <g id="glow">
+    <circle cx="512" cy="512" r="390" fill="url(#sys_halo)"/>
+  </g>
+
+  <g id="particles">
+    <circle cx="206" cy="304" r="10" fill="#FCEFC2"/>
+    <circle cx="804" cy="252" r="11" fill="#D6E8FF"/>
+    <circle cx="696" cy="772" r="8" fill="#FCEFC2" opacity="0.7"/>
+    <path d="M773 710L789 750L829 766L789 782L773 822L757 782L717 766L757 750L773 710Z" fill="#EEC96C"/>
+    <path d="M239 680L253 715L288 729L253 743L239 778L225 743L190 729L225 715L239 680Z" fill="#EFF8FF"/>
+  </g>
+
+  <g id="planet-a">
+    <g id="glow">
+      <circle cx="406" cy="496" r="160" fill="#F1C24B" opacity="0.12" filter="url(#sys_glowBlur)"/>
+    </g>
+    <g id="ring-back">
+      <path d="M247 524C247 490 317.291 462 404 462C490.709 462 561 490 561 524" fill="none" stroke="#B0C8FF" stroke-width="8" stroke-dasharray="18 18" opacity="0.55"/>
+    </g>
+    <g id="planet-base">
+      <circle cx="406" cy="496" r="144" fill="#111625" stroke="#EBC96D" stroke-width="12"/>
+    </g>
+    <g id="surface">
+      <path d="M321 612C359 575 391 553 423 502C450 459 469 405 478 370C482 386 489 403 495 414C521 458 544 530 531 601C499 621 457 640 406 640C370 640 341 630 321 612Z" fill="#0E121D" opacity="0.52"/>
+    </g>
+    <g id="decorations">
+      <path d="M336 450L384 370L408 446Z" fill="#111625" stroke="#EBC96D" stroke-width="12" stroke-linejoin="round"/>
+      <path d="M476 450L428 370L404 446Z" fill="#111625" stroke="#EBC96D" stroke-width="12" stroke-linejoin="round"/>
+      <ellipse cx="365" cy="476" rx="14" ry="18" fill="#E9C767"/>
+      <ellipse cx="447" cy="476" rx="14" ry="18" fill="#E9C767"/>
+      <ellipse cx="365" cy="476" rx="5" ry="8" fill="#090B13"/>
+      <ellipse cx="447" cy="476" rx="5" ry="8" fill="#090B13"/>
+      <path d="M381 545C391 533 398 529 406 529C414 529 422 533 432 545" stroke="#E9C767" stroke-width="10" stroke-linecap="round"/>
+    </g>
+    <g id="shadow">
+      <ellipse cx="394" cy="562" rx="105" ry="74" fill="#070A13" opacity="0.28"/>
+    </g>
+    <g id="ring-front">
+      <path d="M561 524C561 558 490.709 586 404 586C317.291 586 247 558 247 524" fill="none" stroke="#90B4FF" stroke-width="8" stroke-dasharray="18 18" opacity="0.75"/>
+    </g>
+    <g id="particles">
+      <circle cx="468" cy="356" r="6" fill="#FCEFC2"/>
+    </g>
+  </g>
+
+  <g id="planet-b">
+    <g id="glow">
+      <circle cx="614" cy="540" r="196" fill="#BEDFFF" opacity="0.14" filter="url(#sys_glowBlur)"/>
+    </g>
+    <g id="ring-back">
+      <path d="M404 596C404 548 496.826 508 611.5 508C726.174 508 819 548 819 596" fill="none" stroke="#F2D98B" stroke-width="8" stroke-dasharray="16 16" opacity="0.48"/>
+    </g>
+    <g id="planet-base">
+      <circle cx="614" cy="540" r="176" fill="#1A2B58" stroke="#D5E9FF" stroke-width="12"/>
+    </g>
+    <g id="surface">
+      <circle cx="663" cy="502" r="80" fill="#D8EBFF" opacity="0.14"/>
+      <path d="M485 661C544 606 592 624 646 668C685 699 735 703 782 676C775 754 704 816 614 816C552 816 500 786 468 739C461 714 467 680 485 661Z" fill="#112147" opacity="0.3"/>
+    </g>
+    <g id="decorations">
+      <path d="M501 432L560 336L590 430Z" fill="#1A2B58" stroke="#D5E9FF" stroke-width="12" stroke-linejoin="round"/>
+      <path d="M727 432L668 336L638 430Z" fill="#1A2B58" stroke="#D5E9FF" stroke-width="12" stroke-linejoin="round"/>
+      <path d="M558 510C558 488 575 470 596 470C618 470 635 488 635 510C635 532 618 549 596 549C575 549 558 532 558 510Z" fill="#F0F8FF"/>
+      <path d="M578 510C578 491 590 476 607 470C600 478 597 489 597 501C597 521 607 538 623 549C616 552 609 553 601 553C586 553 578 532 578 510Z" fill="#8FB9F0"/>
+      <ellipse cx="668" cy="502" rx="14" ry="18" fill="#D5E9FF"/>
+      <ellipse cx="668" cy="502" rx="5" ry="8" fill="#162441"/>
+      <path d="M563 593C579 580 595 575 612 575C628 575 645 580 661 593" stroke="#D5E9FF" stroke-width="10" stroke-linecap="round"/>
+    </g>
+    <g id="shadow">
+      <ellipse cx="600" cy="633" rx="128" ry="86" fill="#0A1328" opacity="0.22"/>
+    </g>
+    <g id="ring-front">
+      <path d="M819 596C819 644 726.174 684 611.5 684C496.826 684 404 644 404 596" fill="none" stroke="#F4D98C" stroke-width="8" stroke-dasharray="16 16" opacity="0.68"/>
+    </g>
+    <g id="particles">
+      <circle cx="541" cy="387" r="6" fill="#D6E8FF"/>
+    </g>
+  </g>
+</svg>
