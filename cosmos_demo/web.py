@@ -209,7 +209,8 @@ def create_server(
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Run the LingYA Cosmos WebMCP demo.")
-    parser.add_argument("--host", default=os.environ.get("HOST", "127.0.0.1"))
+    default_host = "0.0.0.0" if os.environ.get("RENDER") else "127.0.0.1"
+    parser.add_argument("--host", default=os.environ.get("HOST", default_host))
     parser.add_argument("--port", default=int(os.environ.get("PORT", "8770")), type=int)
     parser.add_argument("--db", default=os.environ.get("COSMOS_DB_PATH", str(DEFAULT_DB_PATH)))
     args = parser.parse_args()
