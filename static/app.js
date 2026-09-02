@@ -54,6 +54,8 @@ let starPathState = null;
 let refreshTimer = null;
 let toastTimer = null;
 let starPathMode = "co-op";
+let starPathInputReadyAt = 0;
+let starPathRotationPending = false;
 
 async function api(path, options = {}) {
   const response = await fetch(path, {
@@ -98,6 +100,7 @@ function localTime(value) {
 }
 
 function elapsedTime(startedAt, completedAt = null) {
+  if (!startedAt) return "00:00";
   const end = completedAt ? new Date(completedAt) : new Date();
   const seconds = Math.max(0, Math.floor((end - new Date(startedAt)) / 1000));
   return `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
@@ -303,6 +306,7 @@ async function rotateStarPath(actorId, tileIndex) {
 
 async function openStarPath(mode = "co-op") {
   starPathMode = mode;
+  starPathInputReadyAt = Date.now() + 800;
   closeSheet();
   elements.appMain.hidden = true;
   elements.starPathScreen.hidden = false;
@@ -685,11 +689,25 @@ elements.gamesButton.addEventListener("click", openGames);
 elements.backFromStarPath.addEventListener("click", closeStarPath);
 elements.starPathBoard.addEventListener("click", async (event) => {
   const tile = event.target.closest(".star-path-tile");
-  if (!tile || tile.disabled) return;
+  if (
+    !tile
+    || tile.disabled
+    || Date.now() < starPathInputReadyAt
+    || starPathRotationPending
+  ) return;
+  starPathRotationPending = true;
+  elements.starPathBoard.setAttribute("aria-busy", "true");
+  for (const button of elements.starPathBoard.querySelectorAll(".star-path-tile")) {
+    button.disabled = true;
+  }
   try {
     await rotateStarPath(HUMAN_ID, Number(tile.dataset.tileIndex));
   } catch (error) {
     showToast(error.message);
+  } finally {
+    starPathRotationPending = false;
+    elements.starPathBoard.removeAttribute("aria-busy");
+    renderStarPath();
   }
 });
 elements.wakeStarPathAgent.addEventListener("click", async () => {

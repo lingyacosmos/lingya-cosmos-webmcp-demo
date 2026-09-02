@@ -142,6 +142,7 @@ class WorldServiceTests(unittest.TestCase):
         result = self.world.reset_star_path(HUMAN_ID)
 
         self.assertEqual(result["game"]["moves"], 0)
+        self.assertIsNone(result["game"]["started_at"])
         self.assertIsNone(result["game"]["completed_at"])
         self.assertEqual(len(result["game"]["actions"]), 1)
         self.assertEqual(result["game"]["actions"][0]["action_type"], "reset")

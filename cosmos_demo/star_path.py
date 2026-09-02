@@ -74,7 +74,7 @@ def new_state(rng: random.Random | None = None) -> dict[str, Any]:
         "version": 1,
         "tiles": tiles,
         "moves": 0,
-        "started_at": _now(),
+        "started_at": None,
         "completed_at": None,
         "last_actor_member_id": None,
     }
@@ -104,7 +104,7 @@ def demo_state() -> dict[str, Any]:
         "version": 1,
         "tiles": tiles,
         "moves": 0,
-        "started_at": _now(),
+        "started_at": None,
         "completed_at": None,
         "last_actor_member_id": None,
     }
@@ -121,6 +121,8 @@ def rotate_tile(
         raise ValueError("This Star Path is already connected.")
 
     updated = deepcopy(state)
+    if not updated.get("started_at"):
+        updated["started_at"] = _now()
     tile = updated["tiles"][tile_index]
     tile["rotation"] = (int(tile["rotation"]) + 1) % 4
     updated["moves"] = int(updated.get("moves", 0)) + 1

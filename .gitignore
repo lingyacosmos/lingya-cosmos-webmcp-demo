@@ -4,4 +4,4 @@ __pycache__/
 .venv/
 var/*.db
 var/*.db-*
-
+.devpost-hackathon-state.json

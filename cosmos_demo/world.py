@@ -233,7 +233,7 @@ class WorldService:
         state = new_state()
         connection.execute(
             "INSERT INTO star_path_games(game_id, state_json, updated_at) VALUES (?, ?, ?)",
-            ("shared-star-path", json.dumps(state), state["started_at"]),
+            ("shared-star-path", json.dumps(state), self._now()),
         )
 
     @staticmethod
@@ -723,10 +723,11 @@ class WorldService:
             if actor_member_id not in {HUMAN_ID, AGENT_ID}:
                 raise PermissionDenied("This resident cannot reset Star Path.")
             state = new_state()
+            now = self._now()
             connection.execute(
                 "UPDATE star_path_games SET state_json = ?, updated_at = ? "
                 "WHERE game_id = 'shared-star-path'",
-                (json.dumps(state), state["started_at"]),
+                (json.dumps(state), now),
             )
             connection.execute(
                 "DELETE FROM star_path_actions WHERE game_id = 'shared-star-path'"
@@ -734,7 +735,7 @@ class WorldService:
             connection.execute(
                 "INSERT INTO star_path_actions(game_id, actor_member_id, action_type, tile_index, created_at) "
                 "VALUES ('shared-star-path', ?, 'reset', NULL, ?)",
-                (actor_member_id, state["started_at"]),
+                (actor_member_id, now),
             )
             self._bump_revision(connection)
             return {
@@ -846,7 +847,7 @@ class WorldService:
             connection.execute(
                 "UPDATE star_path_games SET state_json = ?, updated_at = ? "
                 "WHERE game_id = 'shared-star-path'",
-                (json.dumps(state), state["started_at"]),
+                (json.dumps(state), now),
             )
             connection.execute("DELETE FROM star_path_actions")
             self._bump_revision(connection)

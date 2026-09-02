@@ -48,10 +48,13 @@ class StarPathCoreTests(unittest.TestCase):
         state = new_state(random.Random(4))
         original = deepcopy(state)
 
+        self.assertIsNone(state["started_at"])
+
         updated = rotate_tile(state, 2, "lingya")
 
         self.assertEqual(state, original)
         self.assertEqual(updated["moves"], 1)
+        self.assertIsNotNone(updated["started_at"])
         self.assertEqual(updated["last_actor_member_id"], "lingya")
         self.assertEqual(
             updated["tiles"][2]["rotation"],
